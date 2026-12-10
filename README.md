@@ -5,7 +5,7 @@ PLATEAUの2025年度3D都市モデルを使い、東京駅・丸の内・八重�
 - [GitHub Pagesで3Dモデルを見る](https://kexi.github.io/astra-5-2-tokyo/)
 - [空撮動画（MP4）](https://kexi.github.io/astra-5-2-tokyo/output/tokyo-station.mp4)
 - [全23,115棟の専用テクスチャを収録したBlenderファイル](https://github.com/kexi/astra-5-2-tokyo/releases/download/tokyo-station-textures-v2/tokyo-station.blend)
-- [全棟の3D回転ビューア](https://kexi.github.io/astra-5-2-tokyo/?model=city-buildings) ・ [全棟の8方位と俯瞰をオフラインで見る（ZIP）](https://github.com/kexi/astra-5-2-tokyo/releases/download/tokyo-station-textures-v2/building-turntables.zip)
+- [全棟の3D回転ビューア](https://kexi.github.io/astra-5-2-tokyo/?model=city-buildings) ・ [全棟の8方位と俯瞰をオフラインで見る（ZIP）](https://github.com/kexi/astra-5-2-tokyo/releases/download/tokyo-station-reviews-v3/building-turntables.zip)
 - [360°レビュー](review/README.md)
 - [建物23,115件のLODと画像テクスチャ](review/building-textures.md)
 - [大丸有22棟の外装を棟別に見る](https://kexi.github.io/astra-5-2-tokyo/?model=buildings) ・ [東京駅周辺地下街の断面を見る](https://kexi.github.io/astra-5-2-tokyo/?model=underground)
@@ -37,9 +37,11 @@ Blenderの全23,115棟に、建物IDと同名の画像を埋め込みました�
 
 三菱地所設計の公開事例図に載る22物件の主棟を公開PLATEAU形状と照合し、建物ごとに独立したメッシュと編集用の外装写真アトラスを作成しました。丸の内二丁目ビルの屋上と上層外壁には、東京都の航空レーザ点群や同一建物の画像から再構成した設備と窓を追加しています。地下街は国交省の2023年度実証で公開されたLOD4.0の地物を取り込みました。床と壁は元データの形状に合わせ、推定仕上げのPBRテクスチャを貼っています。[データ出典・加工範囲と利用条件](assets/OMY-SOURCES.md)
 
-Blender 5.2にBlender LabのMCP拡張と `blender-mcp` を導入し、`just build-blender-mcp` を実行すると、都市全体の `output/tokyo-station.blend`、大丸有22棟・地下街の `output/omy-architecture.blend`、Three.js用の建物データを再生成できます。作品専用のバックグラウンドプロセスを起動してMCP経由で作成・保存します。`just build-blender` はテクスチャ制作前の基礎モデルを直接生成します。Blenderの場所は `BLENDER_BIN` で指定できます。
+Blender 5.2にBlender LabのMCP拡張と `blender-mcp` を導入し、`just build-blender-mcp` を実行すると、都市全体の `output/tokyo-station.blend`、大丸有22棟・地下街の `output/omy-architecture.blend`、Three.js用の建物データを再生成できます。作品専用のバックグラウンドプロセスを起動してMCP経由で作成・保存します。`just build-blender` はテクスチャ制作前の基礎モデルを生成し、都市全体の `tokyo-station.blend`、抜粋版の `omy-architecture.blend`、`omy-buildings.glb` を `output/baseline/` に保存します。Blenderの場所は `BLENDER_BIN` で指定できます。
 
 データ取得とMCPクライアントは、各スクリプトのPEP 723メタデータを使って `uv run` で起動します。Blender内で動く制作スクリプトは同梱のPython 3.13、`bpy`、NumPyを使用します。Python全体のリントと整形は `just check-python` で検査できます。
+
+立面の再出力では対象タイルの写真を更新します。`tools/blender_texture_screen.py` は学習用の立面が揃えば再学習し、`--ids` で一部の棟を再採点するときは、保存済みモデルと手元にある学習画像のSHA-256を `training.json` と照合します。照合記録がない旧版モデルを指定するには `--model <wall-samples.xml>` を使います。
 
 全棟版を1ファイルで配布するため、建物の画像はBlenderで復号した画素を保って圧縮できます。`jpegtran` と `cwebp` が使える環境で次を実行してください。別名で保存したファイルを開き直し、棟ごとに全画素のRGBAが元画像と一致することまで検査します。
 
@@ -59,10 +61,12 @@ PLATEAUの独立木98本は、元データの位置、樹高、樹冠の幅を�
 just review
 just render
 just review-buildings /tmp/tokyo-turntables
-uv run tools/archive-building-reviews.py /tmp/tokyo-turntables output/building-turntables.zip --build tokyo-station-textures-v2 --model output/tokyo-station.blend
+uv run tools/archive-building-reviews.py /tmp/tokyo-turntables output/building-turntables.zip --build tokyo-station-reviews-v3 --model output/tokyo-station.blend
 node tools/render.mjs buildings /tmp/tokyo-buildings
 node tools/render.mjs underground /tmp/tokyo-underground
 ```
+
+レビューZIPにモデルを紐付ける際は、描画時のBlenderファイルのSHA-256を照合します。PNG・NPZから描画する場合は、同じモデルを開いて `--export` と `--verify-blender` を指定してください。
 
 撮影にはChromeとFFmpegを使用します。Chromeの場所は `CHROME_BIN` で指定できます。レビューは北から時計回りに45°間隔で周回し、低高度4方位、俯瞰、濠、草、フレア比較、空撮ルートの静止画を保存します。動画は全23,115棟の専用画像を使った都市に、丸の内の屋上設備、軌道、街路樹を加えたThree.jsシーンから書き出します。39.5秒の1080p・30 fpsのH.264 MP4です。
 

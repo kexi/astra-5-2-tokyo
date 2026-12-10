@@ -24,6 +24,7 @@ import sys
 import tempfile
 import time
 from collections import Counter, defaultdict
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -367,6 +368,10 @@ def verify_export(export, obj):
     return error
 
 
+def photograph(provenance):
+    return (provenance == 0) | (provenance == 4)
+
+
 def overlap(native, uv, slots, paints, geometry, provenance):
     groups = defaultdict(list)
     for material, paint in enumerate(paints):
@@ -377,7 +382,7 @@ def overlap(native, uv, slots, paints, geometry, provenance):
         width, height = min(full_width, 192), min(full_height, 192)
         coverage = np.zeros((height, width), dtype=np.uint8)
         regions = np.where(
-            np.isin(slots, materials) & (provenance == 0), geometry, 0
+            np.isin(slots, materials) & photograph(provenance), geometry, 0
         ).astype(np.uint8)
         native.atlas_usage(
             len(uv),
@@ -474,7 +479,7 @@ def screen(images, owners, geometry, provenance):
     visible = owners != BACKGROUND
     safe = np.where(visible, owners, 0)
     component = np.where(visible, geometry[safe], 0)
-    photo = (provenance[safe] == 0) & visible
+    photo = photograph(provenance)[safe] & visible
     painted = np.where(photo, component, 0)
     walls, contrast, chroma, similarity, green_patch = patches(images, painted)
     enclosure = enclosed_color(walls, chroma)
@@ -572,6 +577,19 @@ def rank(overlap_fraction, views):
     return round(float(score), 5), focus["bearing"], reasons
 
 
+@contextmanager
+def replace_output(target):
+    # 旧版で作ったハードリンクにも、書き込み途中の内容が伝わらないようにする。
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as stream:
+        temporary = Path(stream.name)
+    try:
+        yield temporary
+        temporary.replace(target)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def render(data, side, factor, native, root, relative):
     xyz, uv, slots = data.xyz, data.uv, data.slots
     paints, geometry, provenance = data.paints, data.geometry, data.provenance
@@ -594,12 +612,12 @@ def render(data, side, factor, native, root, relative):
     if min(view["visible_pixels"] for view in views) <= 7:
         reasons.append("輪郭がほとんど映らない方位")
     output = root / relative
-    output.parent.mkdir(parents=True, exist_ok=True)
     mosaic = contact_sheet(images)
-    if not native.save_review_png(
-        os.fsencode(output), mosaic.shape[1], mosaic.shape[0], mosaic.ctypes.data
-    ):
-        raise OSError(f"PNGを書き出せません: {output}")
+    with replace_output(output) as temporary:
+        if not native.save_review_png(
+            os.fsencode(temporary), mosaic.shape[1], mosaic.shape[0], mosaic.ctypes.data
+        ):
+            raise OSError(f"PNGを書き出せません: {output}")
     return {
         "faces": len(xyz),
         "height_m": round(float(np.ptp(xyz[..., 2])), 3),
@@ -619,12 +637,10 @@ def prior_renders(folder, side, raster_sha256):
     if folder is None:
         return {}
     metadata = json.loads((folder / "report.json").read_text(encoding="utf-8"))
-    if (
-        metadata["mode"] != "export"
-        or metadata["size_per_view_px"] != side
-        or metadata.get("raster_sha256") != raster_sha256
-    ):
+    if metadata["mode"] != "export" or metadata["size_per_view_px"] != side:
         raise ValueError("描画方式・画素数が異なる過去の結果は再利用できません")
+    if metadata.get("raster_sha256") != raster_sha256:
+        return {}
     with (folder / "views.jsonl").open(encoding="utf-8") as stream:
         return {row["id"]: row for row in map(json.loads, stream) if row.get("image")}
 
@@ -644,11 +660,8 @@ def reuse_render(row, path, relative, previous, output, factor):
     if not original.is_file() or file_hash(original) != row.get("render_sha256"):
         return None
     target = output / relative
-    target.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        os.link(original, target)
-    except OSError:
-        shutil.copyfile(original, target)
+    with replace_output(target) as temporary:
+        shutil.copyfile(original, temporary)
     return row
 
 

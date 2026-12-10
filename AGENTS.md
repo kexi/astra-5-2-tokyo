@@ -11,6 +11,7 @@
 ## Blenderとテクスチャ
 
 - [ ] Astraが公開データを建物ID・位置・LOD・撮影面と照合する。測量した形状、元の外装写真、推定した仕上げの範囲を出典に記録する。
+- [ ] 基礎モデルは `just build-blender` で生成し、全景・抜粋版のBlenderファイルと22棟のGLBが `output/baseline/` に揃うことを確認する。
 - [ ] Blender Lab MCPで制作・保存する。再生成には `just build-blender-mcp` を使う。都市全体と配布用の両方の `.blend` を別プロセスで開き、画像の埋め込み、メッシュ、材質、UV、初期視点を確認する。
 - [ ] macOSでBlenderが起動直後にSIGSEGVで終了した場合、同じ実行ファイルを `--background --factory-startup --python-expr "import bpy; print(bpy.app.version_string)"` で単独起動する。空のシーンの起動、MCP接続、生成後の再読込を段階ごとに確認し、どの段階で再現したかを記録する。
 - [ ] 公式b3dmと配信用GLBを建物タイル全件で比較する。`uv run tools/audit-building-textures.py --fetch-missing --batch-index /tmp/tokyo-building-batches.json.gz` と `cmp /tmp/tokyo-building-batches.json.gz tools/building-batches.json.gz` で、全建物ID、タイル内の地物番号、棟別の写真付き・写真なし三角形数を検査する。取得した原典は次のBlender監査でも使う。
@@ -24,6 +25,8 @@
 
 ## 動画と公開
 
+- [ ] `node tools/render.mjs city-ui /tmp/tokyo-viewer` で、初回の画像取得が503になった後、別の棟を検索して表示・回転できることを確認する。東京駅を横画面から縦画面に変えて視点を戻し、両端が収まることも確認する。
+- [ ] 丸の内二丁目ビル（`13101-bldg-881`）を棟別ビューで回転させ、空撮と同じ屋上・上層外壁の追加モデルが表示されることを確認する。
 - [ ] 最終モデルから `just render` で `output/tokyo-station.mp4` を作る。Astraが完成MP4の全カットと切替付近、接写のちらつき・遮蔽を確認する。現行版は1920×1080、30 fps、39.5秒。フレアの初期状態はオン。
 - [ ] `main` 反映後、対象コミットのGitHub Pagesデプロイ成功を `gh run` で確認する。公開URLから3Dビューア、棟別・地下街表示、MP4、編集用Blenderファイルを開き、SNSカードの画像とGitHubリポジトリのWebsite欄も確認する。
 - [ ] Pagesから全棟版のGitHub Releaseアセットをダウンロードし、ローカルで再読込・レビューした `tokyo-station.blend` とSHA-256を照合する。

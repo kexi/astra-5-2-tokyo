@@ -34,6 +34,8 @@ const media = new Map([
   ['.wasm', 'application/wasm'],
 ]);
 
+// The local UI check exercises recovery through the same search controls as the published viewer.
+let failFirstBuildingImage = mode === 'city-ui';
 const server = createServer(async (request, response) => {
   try {
     const { pathname } = new URL(request.url, 'http://127.0.0.1');
@@ -42,6 +44,11 @@ const server = createServer(async (request, response) => {
       return;
     }
     const relative = pathname.slice(prefix.length);
+    if (failFirstBuildingImage && relative.startsWith('/assets/buildings/images-')) {
+      failFirstBuildingImage = false;
+      response.writeHead(503).end();
+      return;
+    }
     const path = resolve(
       root,
       '.' + decodeURIComponent(relative === '/' ? '/index.html' : relative),
@@ -180,7 +187,7 @@ async function openChrome(profile, url) {
   try {
     for (let i = 0; i < 300; i++) {
       const state = await evaluate(
-        'window.flightFailure || ((window.flightCapture || window.architectureCapture || window.buildingCapture || document.getElementById("city-count").textContent) && document.getElementById("loading").hidden ? "ready" : "")',
+        'window.flightFailure || ((window.flightCapture || window.architectureCapture || window.buildingCapture || document.getElementById("city-count")?.textContent) && document.getElementById("loading")?.hidden ? "ready" : "")',
       );
       if (state === 'ready') {
         if (!study) console.log(await evaluate('flightCapture.stats()'));
@@ -218,6 +225,10 @@ async function makeStills(browser) {
   }
   if (mode === 'city-ui') {
     const id = process.env.BUILDING_COMPARE_ID ?? '13101-bldg-1826';
+    if (!published) {
+      const message = await browser.evaluate('document.getElementById("city-status").textContent');
+      if (!message.includes('(503)')) throw new Error('初回の画像取得エラーを確認できません');
+    }
     const state = await browser.evaluate(`(async () => {
       const input = document.getElementById('city-search'), status = document.getElementById('city-status');
       const rotate = document.getElementById('city-rotate'), form = document.getElementById('city-find');
@@ -237,6 +248,7 @@ async function makeStills(browser) {
       }
       return {selected:new URLSearchParams(location.search).get('id'),toggleChanged,rejected,
         label:input.labels[0].textContent,status:status.textContent, width:innerWidth,
+        visible:getComputedStyle(document.getElementById('view')).visibility === 'visible',
         horizontalOverflow:document.documentElement.scrollWidth > innerWidth};
     })()`);
     console.log(state);
@@ -244,6 +256,7 @@ async function makeStills(browser) {
       state.selected !== id ||
       !state.toggleChanged ||
       !state.rejected ||
+      !state.visible ||
       state.horizontalOverflow
     )
       throw new Error('建物ビューアの検索・回転・表示幅テストに失敗しました');
