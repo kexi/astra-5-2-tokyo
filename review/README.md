@@ -2,7 +2,9 @@
 
 ## 全23,115棟の専用テクスチャ
 
-各棟を単独で取り出し、貼付済みのモデルを北から45°刻みで一周して撮影し、上から見た画像も加えた。8方位の側面と俯瞰を見比べると、正しい位置の屋上設備と、同じものが壁に焼き付いた箇所を区別できる。公開ビューアでは建物IDを指定して任意の方位へ回転できる。[全棟の回転ビューア](https://kexi.github.io/astra-5-2-tokyo/?model=city-buildings) ・ [全棟の回転画像と索引（ZIP）](https://github.com/kexi/astra-5-2-tokyo/releases/download/tokyo-station-textures-v2/building-turntables.zip)
+2026年12月10日、公開用の棟別ビューで丸の内二丁目ビルと星のや東京を各8方位から撮影し、Astraが16枚を確認した。丸の内二丁目ビルでは躯体806面と屋上設備・上層外壁22,568面を合わせて描画した。東京駅は初回の画像取得をHTTP 503にして検索から復帰できること、横長から390×844の縦画面に変えて視点を戻しても全8,317頂点が画角に収まることをChromeで確認した。[丸の内二丁目ビルを回転表示](https://kexi.github.io/astra-5-2-tokyo/?model=city-buildings&id=13101-bldg-881)
+
+各棟を単独で取り出し、貼付済みのモデルを北から45°刻みで一周して撮影し、上から見た画像も加えた。8方位の側面と俯瞰を見比べると、正しい位置の屋上設備と、同じものが壁に焼き付いた箇所を区別できる。公開ビューアでは建物IDを指定して任意の方位へ回転できる。[全棟の回転ビューア](https://kexi.github.io/astra-5-2-tokyo/?model=city-buildings) ・ [全棟の回転画像と索引（ZIP）](https://github.com/kexi/astra-5-2-tokyo/releases/download/tokyo-station-reviews-v3/building-turntables.zip)
 
 配布用のBlenderファイルを別プロセスで開き、全23,115棟の専用画像がそれぞれ異なること、実際に使う材質のベースカラーと専用UVにつながること、配信用に書き出した画像と全画素が一致することを確認した。元の頂点・辺・面・UVと照合し、補修として記録した面は12,664棟の74,097三角形だった。回転画像ZIPにも同じモデルと入力のSHA-256を記録し、全208,035視点に建物が写っていることを確認した。[全棟の監査集計](building-paint-audit.json) ・ [棟ID別の画像・面属性・判定（CSV.gz）](building-paint.csv.gz)
 
