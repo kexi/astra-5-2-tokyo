@@ -6,6 +6,7 @@
 
 import argparse
 import gzip
+import hashlib
 import json
 import multiprocessing as mp
 import zlib
@@ -226,19 +227,70 @@ def scan(path):
     return path.stem, out
 
 
+def file_digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def screening_model(files, args):
+    samples = {identifier for identifier in TOWER_MASKS if not holdout(identifier)}
+    missing = samples.difference(files)
+    model = args.output / "wall-samples.xml"
+    training = args.output / "training.json"
+    if args.model is not None:
+        if not args.model.is_file():
+            raise ValueError(f"指定した学習済みモデルが見つかりません: {args.model}")
+        model = args.model
+    elif not missing:
+        metrics = train(files, args.output)
+        metrics["sample_sha256"] = {
+            key: file_digest(files[key]) for key in sorted(samples)
+        }
+        metrics["model_sha256"] = file_digest(model)
+        training.write_text(json.dumps(metrics))
+        return model
+    elif args.ids is not None and training.is_file() and model.is_file():
+        metrics = json.loads(training.read_text())
+        hashes = metrics.get("sample_sha256", {})
+        if hashes.keys() != samples or metrics.get("model_sha256") != file_digest(
+            model
+        ):
+            raise ValueError(
+                f"学習標本が{len(missing)}棟不足し、保存済みモデルの来歴を照合できません。全標本を用意するか --model を指定してください"
+            )
+        for key in samples.intersection(files):
+            if hashes[key] != file_digest(files[key]):
+                raise ValueError(
+                    f"学習標本{key}が変更されています。全標本を用意して再学習してください"
+                )
+    else:
+        raise ValueError(
+            f"学習標本が{len(missing)}棟不足しています。全標本を用意するか --model を指定してください"
+        )
+    print(
+        json.dumps(
+            {
+                "screen_model": str(model),
+                "missing_training_samples": len(missing),
+                "model_sha256": file_digest(model),
+            }
+        ),
+        flush=True,
+    )
+    return model
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("elevations", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--workers", type=int, default=6)
     parser.add_argument("--ids", type=Path)
+    parser.add_argument("--model", type=Path, help="部分入力に使う学習済みOpenCVモデル")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     files = {p.stem: p for p in args.elevations.glob("*/*.png")}
-    model = args.output / "wall-samples.xml"
-    if not model.exists():
-        metrics = train(files, args.output)
-        (args.output / "training.json").write_text(json.dumps(metrics))
+    model = screening_model(files, args)
     wanted = set(files) if args.ids is None else set(args.ids.read_text().splitlines())
     selected = sorted(p for i, p in files.items() if i in wanted)
     result = {}

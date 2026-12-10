@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { buildingCatalog, isolatedBuilding } from './building-assets.js';
 
@@ -70,17 +71,37 @@ export async function initializeBuildingViewer(capture) {
     tile.buildings.map((row, index) => ({ tile, index, row })),
   );
   const ids = new Map(entries.map((entry) => [entry.row[0], entry]));
-  let current, mesh, active, distance;
+  const bounds = new T.Sphere();
+  let current, mesh, active, distance, marunouchiDetail;
+  function updateFit() {
+    const halfFov = T.MathUtils.degToRad(camera.fov * 0.5);
+    const halfWidth = Math.atan(Math.tan(halfFov) * camera.aspect);
+    distance = Math.max(2, (bounds.radius * 1.15) / Math.sin(Math.min(halfFov, halfWidth)));
+    controls.minDistance = Math.max(0.5, bounds.radius * 0.16);
+    controls.maxDistance = distance * 6;
+    camera.far = Math.max(2000, distance * 12);
+    camera.updateProjectionMatrix();
+  }
   function resize() {
     const { width, height } = canvas.getBoundingClientRect();
+    if (!width || !height) return;
     renderer.setSize(width, height, false);
-    camera.aspect = width / Math.max(1, height);
-    camera.updateProjectionMatrix();
+    camera.aspect = width / height;
+    if (mesh) {
+      const previous = distance;
+      updateFit();
+      camera.position
+        .sub(controls.target)
+        .multiplyScalar(distance / previous)
+        .add(controls.target);
+      controls.update(0);
+    } else camera.updateProjectionMatrix();
     paint();
   }
   new ResizeObserver(resize).observe(canvas);
   resize();
   function pose(degrees = 145) {
+    if (!mesh) return;
     const a = T.MathUtils.degToRad(degrees);
     camera.position
       .set(Math.sin(a) * distance, distance * 0.36, -Math.cos(a) * distance)
@@ -92,6 +113,7 @@ export async function initializeBuildingViewer(capture) {
   function dispose(object) {
     if (!object) return;
     scene.remove(object);
+    object.clear();
     object.geometry.dispose();
     object.material.map.dispose();
     object.material.dispose();
@@ -102,6 +124,17 @@ export async function initializeBuildingViewer(capture) {
     active = request;
     status.textContent = `${entry.row[0]} を読み込み中`;
     try {
+      let detail;
+      if (entry.row[0] === '13101-bldg-881') {
+        marunouchiDetail ??= new GLTFLoader()
+          .loadAsync('assets/marunouchi-nichome.glb')
+          .catch((error) => {
+            marunouchiDetail = undefined;
+            throw error;
+          });
+        detail = (await marunouchiDetail).scene;
+        if (request.signal.aborted) return;
+      }
       const next = await isolatedBuilding(
         catalog,
         entry.tile,
@@ -115,21 +148,15 @@ export async function initializeBuildingViewer(capture) {
       }
       dispose(mesh);
       mesh = next;
+      if (detail) mesh.add(detail);
       scene.add(mesh);
       current = entry;
-      const sphere = mesh.geometry.boundingSphere;
-      controls.target.copy(sphere.center);
-      const halfFov = T.MathUtils.degToRad(camera.fov * 0.5);
-      distance = Math.max(
-        2,
-        (sphere.radius * 1.15) /
-          Math.sin(Math.min(halfFov, Math.atan(Math.tan(halfFov) * camera.aspect))),
-      );
-      controls.minDistance = Math.max(0.5, sphere.radius * 0.16);
-      controls.maxDistance = distance * 6;
-      camera.far = Math.max(2000, distance * 12);
-      camera.updateProjectionMatrix();
+      if (detail) new T.Box3().setFromObject(mesh).getBoundingSphere(bounds);
+      else bounds.copy(mesh.geometry.boundingSphere);
+      controls.target.copy(bounds.center);
+      updateFit();
       pose();
+      byId('loading').hidden = true;
       search.value = entry.row[0];
       const [photo, wall, roof, bottom, repaired] = entry.row[5];
       const orthophoto = entry.row[6],
@@ -192,18 +219,22 @@ export async function initializeBuildingViewer(capture) {
   };
   byId('city-reset').onclick = () => pose();
   const fallback = ids.get('13101-bldg-1663') ?? entries[0];
-  const initialId = new URLSearchParams(location.search).get('id');
-  await select(ids.get(initialId) ?? fallback);
-  if (initialId && !ids.has(initialId))
-    status.textContent = `建物ID ${initialId} は索引にありません。 ${status.textContent}`;
   window.addEventListener('popstate', () =>
     select(ids.get(new URLSearchParams(location.search).get('id')) ?? fallback, null).catch(
       console.error,
     ),
   );
-  byId('loading').hidden = true;
   byId('city-count').textContent =
     `${catalog.count.toLocaleString('ja')}棟 · ドラッグで回転・スクロールで拡大`;
+  const initialId = new URLSearchParams(location.search).get('id');
+  try {
+    await select(ids.get(initialId) ?? fallback);
+    if (initialId && !ids.has(initialId) && current === fallback)
+      status.textContent = `建物ID ${initialId} は索引にありません。 ${status.textContent}`;
+  } catch (error) {
+    if (capture) throw error;
+    byId('loading').hidden = true;
+  }
   if (capture)
     window.buildingCapture = {
       select: (id) => select(ids.get(id)),
@@ -213,9 +244,14 @@ export async function initializeBuildingViewer(capture) {
         return controls.getAzimuthalAngle();
       },
       get state() {
+        let triangles = 0;
+        mesh.traverse((part) => {
+          if (part.isMesh)
+            triangles += (part.geometry.index ?? part.geometry.attributes.position).count / 3;
+        });
         return {
           id: current.row[0],
-          triangles: mesh.geometry.index.count / 3,
+          triangles,
           count: catalog.count,
         };
       },

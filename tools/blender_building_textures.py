@@ -367,7 +367,8 @@ def restore_export(obj, out, data):
         uv=uv,
         **attrs,
     )
-    image.buffers_free()
+    if not image.is_dirty:
+        image.buffers_free()
 
 
 def refine_object(obj, temp, export_dir, prepared_dir=None):
@@ -406,7 +407,8 @@ def refine_object(obj, temp, export_dir, prepared_dir=None):
         obj["textureReviewRevision"] = 1
         obj["textureReviewFingerprint"] = fingerprint
         mark_screen(obj)
-        old.buffers_free()
+        if not old.is_dirty:
+            old.buffers_free()
         return 0
     image, _, _ = packed_image(atlas, obj, obj["tile"], temp)
     slots = read_values(mesh.polygons, "material_index", np.int32).ravel()
@@ -501,8 +503,8 @@ def texture_tiles(tile_ids, export_dir=None, prepared_dir=None):
                 data = folder / f"{identifier}.npz"
                 if obj.get("textureVersion") == VERSION:
                     if identifier in PLANS:
-                        refine_object(obj, temp, export_dir, prepared_dir)
-                    if export_dir and not (out.exists() and data.exists()):
+                        refine_object(obj, temp, None, prepared_dir)
+                    if export_dir:
                         restore_export(obj, out, data)
                     continue
                 atlas, uv, kind, reason, ortho, previous, position, normal, donor = (

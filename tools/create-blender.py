@@ -573,7 +573,7 @@ def main(argv=None, *, empty_scene=False):
     args = argparse.ArgumentParser()
     args.add_argument("--flight", type=Path, required=True)
     args.add_argument(
-        "--output", type=Path, default=ROOT / "output/tokyo-station.blend"
+        "--output", type=Path, default=ROOT / "output/baseline/tokyo-station.blend"
     )
     args.add_argument("--crop", type=float)
     args.add_argument("--preview", type=Path)

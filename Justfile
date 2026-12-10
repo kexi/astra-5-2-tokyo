@@ -39,8 +39,9 @@ check-python:
 
 # 棟専用のテクスチャを焼く前の基礎モデルをBlenderで生成する
 build-blender:
-    node tools/export-flight.mjs output/.flight-timeline.json
-    "{{ env_var_or_default("BLENDER_BIN", "/Applications/Blender.app/Contents/MacOS/Blender") }}" --background --factory-startup --python-exit-code 1 --python tools/create-blender.py -- --flight output/.flight-timeline.json --export-buildings assets/omy-buildings.glb
+    mkdir -p output/baseline
+    node tools/export-flight.mjs output/baseline/.flight-timeline.json
+    "{{ env_var_or_default("BLENDER_BIN", "/Applications/Blender.app/Contents/MacOS/Blender") }}" --background --factory-startup --python-exit-code 1 --python tools/create-blender.py -- --flight output/baseline/.flight-timeline.json --output output/baseline/tokyo-station.blend --export-buildings output/baseline/omy-buildings.glb
 
 # Blender Lab MCPで全棟にテクスチャを貼り、都市・棟別の配信用データを生成する
 build-blender-mcp:
@@ -49,7 +50,7 @@ build-blender-mcp:
     uv run tools/prepare-building-web.py --stage output/building-paint
 
 # テクスチャ制作前の棟別形状を開き直し、分割前のシーンとPLATEAUの原典を照合する
-audit-buildings baseline model="output/tokyo-station.blend":
+audit-buildings baseline model="output/baseline/tokyo-station.blend":
     "{{ env_var_or_default("BLENDER_BIN", "/Applications/Blender.app/Contents/MacOS/Blender") }}" --background "{{ model }}" --python-exit-code 1 --python tools/audit-blender-buildings.py -- --baseline "{{ baseline }}"
 
 # 保存した全棟の形状、専用画像の画素とUV、面の分類を配信用の書き出しと照合する

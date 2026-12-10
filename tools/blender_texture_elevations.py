@@ -118,27 +118,31 @@ def export_elevations(target, tiles=None):
     output = Path(target)
     output.mkdir(parents=True, exist_ok=True)
     manifest = json.loads((HERE.parent / "assets/manifest.json").read_text())
-    centres = {}
+    building_tiles = [
+        item["id"] for item in manifest["tiles"] if item["kind"] == "building"
+    ]
+    centres_path = output / "centres.json"
+    centres = (
+        json.loads(centres_path.read_text()) if tiles and centres_path.exists() else {}
+    )
     with tempfile.TemporaryDirectory(prefix="facade-screen-") as temp:
         native, paint = library(temp)
-        for item in manifest["tiles"]:
-            tile = item["id"]
-            if item["kind"] != "building" or (tiles and tile not in tiles):
+        for tile in building_tiles:
+            if tiles and tile not in tiles:
                 continue
             folder = output / tile
             folder.mkdir(exist_ok=True)
             group = bpy.data.collections[tile]
-            for obj in group.objects:
-                centres[obj["id"]] = list(obj.matrix_world.translation[:2])
-            remaining = [
-                o
-                for o in group.objects
-                if o["imageFaces"] and not (folder / (o["id"] + ".png")).exists()
-            ]
-            if remaining:
+            current_centres = {
+                obj["id"]: list(obj.matrix_world.translation[:2])
+                for obj in group.objects
+            }
+            centres.update(current_centres)
+            photographed = [obj for obj in group.objects if obj["imageFaces"]]
+            if photographed:
                 source = tile_photo(tile)
                 cache = {}
-                for obj in remaining:
+                for obj in photographed:
                     if obj.get("textureVersion"):
                         raise ValueError(
                             "Use the original model for photographic review"
@@ -154,8 +158,20 @@ def export_elevations(target, tiles=None):
                     ):
                         raise OSError(f"Cannot write {dest}")
                     temporary.replace(dest)
-            print(json.dumps({"tile": tile, "rendered": len(remaining)}), flush=True)
-    (output / "centres.json").write_text(json.dumps(centres, separators=(",", ":")))
+            expected = {obj["id"] for obj in photographed}
+            for previous in folder.glob("*.png"):
+                if previous.stem not in expected:
+                    previous.unlink()
+                    if previous.stem not in current_centres:
+                        centres.pop(previous.stem, None)
+            print(json.dumps({"tile": tile, "rendered": len(photographed)}), flush=True)
+    if not tiles:
+        for previous in output.glob("*/*.png"):
+            if previous.parent.name not in building_tiles:
+                previous.unlink()
+    with tempfile.NamedTemporaryFile(mode="w", dir=output, delete=False) as temp:
+        json.dump(centres, temp, separators=(",", ":"))
+    Path(temp.name).replace(centres_path)
 
 
 if __name__ == "__main__":

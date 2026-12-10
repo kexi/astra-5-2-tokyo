@@ -104,6 +104,29 @@ def main():
         raise ValueError("全棟に建物が映る9視点が必要です")
     if len({row["id"] for row in rows}) != len(rows):
         raise ValueError("棟IDが重複しています")
+    if args.model:
+        mode = report.get("mode")
+        if mode == "export":
+            expected_hash = report.get("blender_sha256")
+            position_error = report.get("blender_max_position_error_m")
+            if (
+                type(position_error) not in (int, float)
+                or not 0 <= position_error <= 0.001
+            ):
+                raise ValueError(
+                    "export のレビューには --verify-blender による照合が必要です"
+                )
+        elif mode in {"dedicated", "source"}:
+            expected_hash = report.get("source_sha256")
+        else:
+            raise ValueError("レビューの描画モードを確認できません")
+        model_hash = file_digest(args.model)
+        if (
+            expected_hash != model_hash
+            or report.get("blender_sha256", model_hash) != model_hash
+        ):
+            raise ValueError("画像生成時に照合したBlenderファイルと一致しません")
+        report["blender_sha256"] = model_hash
     with tempfile.TemporaryDirectory(prefix="turntables-", dir=output.parent) as temp:
         directory = Path(temp) / "contents"
         directory.mkdir()
@@ -131,11 +154,6 @@ def main():
         report["review_priority"] = (
             "自動スコアは形状・色・UVとテクスチャの類似から得た優先確認順。最終の目視判定は別途記録。"
         )
-        if args.model:
-            model_hash = file_digest(args.model)
-            if report.get("blender_sha256", model_hash) != model_hash:
-                raise ValueError("画像生成時に照合したBlenderファイルと一致しません")
-            report["blender_sha256"] = model_hash
         if args.calibration:
             calibration = json.loads(args.calibration.read_text(encoding="utf-8"))
             groups = calibration.get("groups")
